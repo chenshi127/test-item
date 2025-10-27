@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>成绩达标分析系统</title>
+    <!-- 引入外部资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <!-- 配置Tailwind主题 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        secondary: '#10B981',
+                        accent: '#F59E0B',
+                        neutral: '#64748B',
+                        light: '#F8FAFC',
+                        dark: '#1E293B'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+            opacity: 0;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .delay-100 { animation-delay: 0.1s; }
+        .delay-200 { animation-delay: 0.2s; }
+        .delay-300 { animation-delay: 0.3s; }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        .upload-area.dragover {
+            border-color: #4F46E5;
+            background-color: #f0f4ff;
+        }
+
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 20px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-dark font-sans">
+    <!-- 顶部导航 -->
+    <header class="bg-white shadow-sm sticky top-0 z-50 transition-all duration-300">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-primary text-white p-2 rounded-lg">
+                    <i class="fa fa-bar-chart text-xl"></i>
+                </div>
+                <h1 class="text-xl md:text-2xl font-bold text-primary">成绩达标分析系统</h1>
+            </div>
+            <nav class="hidden md:flex items-center space-x-6">
+                <a href="#" class="text-primary font-medium">首页</a>
+                <a href="#resultSection" class="text-neutral hover:text-primary transition-colors">数据分析</a>
+                <a href="#guide" class="text-neutral hover:text-primary transition-colors">使用指南</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 主横幅 -->
+    <section class="bg-gradient-to-br from-primary to-indigo-700 text-white py-12 md:py-20">
+        <div class="container mx-auto px-4 flex flex-col md:flex-row items-center">
+            <div class="md:w-1/2 mb-8 md:mb-0 fade-in">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4 leading-tight">智能成绩分析平台</h2>
+                <p class="text-indigo-100 text-lg mb-8 max-w-lg">
+                    快速上传成绩数据，自动分析各科达标情况，直观展示学生成绩分布，助力教学决策
+                </p>
+                <a href="#upload" class="bg-white text-primary px-6 py-3 rounded-lg font-medium hover:bg-indigo-50 transition-colors inline-flex items-center shadow-lg">
+                    <i class="fa fa-upload mr-2"></i> 开始分析
+                </a>
+            </div>
+            <div class="md:w-1/2 flex justify-center fade-in delay-200">
+                <img src="https://tse1.mm.bing.net/th/id/OIP.Y3Tmp3BopxjyQNHGeStAQwHaDF?w=1200&h=500&rs=1&pid=ImgDetMain&o=7&rm=3" alt="成绩分析可视化" class="rounded-xl shadow-2xl max-w-full h-auto transform rotate-1 hover:rotate-0 transition-transform duration-500" />
+            </div>
+        </div>
+    </section>
+
+    <main class="container mx-auto px-4 py-12" id="upload">
+        <!-- 上传区域 -->
+        <section class="bg-white rounded-2xl p-6 md:p-8 mb-12 shadow-md card-hover">
+            <div class="flex items-center mb-6">
+                <div class="bg-primary/10 p-3 rounded-full mr-4">
+                    <i class="fa fa-file-excel-o text-primary text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold">数据上传与选择</h2>
+            </div>
+
+            <div id="uploadArea" class="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
+                <label id="uploadLabel" class="flex-1 border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-primary transition-colors cursor-pointer group upload-area">
+                    <i class="fa fa-cloud-upload text-3xl text-neutral mb-2 group-hover:text-primary transition-colors"></i>
+                    <p class="text-sm text-neutral">点击或拖拽文件到此处上传</p>
+                    <p class="text-xs text-gray-400 mt-1">支持 .xlsx 和 .csv 格式</p>
+                    <input type="file" id="fileInput" accept=".xlsx,.csv" class="hidden" />
+                </label>
+
+                <select id="classSelect" disabled class="px-4 py-3 border border-gray-300 rounded-xl bg-white text-dark focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary">
+                    <option value="">请先上传文件</option>
+                </select>
+
+                <button id="analyzeBtn" disabled class="px-6 py-3 bg-primary text-white rounded-xl font-medium hover:bg-indigo-600 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:bg-gray-300 disabled:cursor-not-allowed">
+                    <i class="fa fa-line-chart mr-1"></i> 分析数据
+                </button>
+            </div>
+
+            <!-- 示例数据下载 -->
+            <div class="mt-6 p-4 bg-blue-50 rounded-lg">
+                <div class="flex items-center">
+                    <i class="fa fa-info-circle text-blue-500 mr-2"></i>
+                    <span class="text-blue-700">没有数据文件？</span>
+                    <button id="downloadSample" class="ml-4 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600 transition-colors">
+                        <i class="fa fa-download mr-1"></i> 下载示例数据
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 容斥原理结果 -->
+        <section id="resultSection" class="bg-white rounded-2xl p-6 md:p-8 mb-12 shadow-md hidden fade-in">
+            <div class="flex items-center mb-6">
+                <div class="bg-secondary/10 p-3 rounded-full mr-4">
+                    <i class="fa fa-calculator text-secondary text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold">容斥原理计算结果</h2>
+            </div>
+            <div id="resultContent" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+        </section>
+
+        <!-- 可视化图表 -->
+        <section id="chartSection" class="bg-white rounded-2xl p-6 md:p-8 mb-12 shadow-md hidden fade-in delay-100">
+            <div class="flex items-center mb-6">
+                <div class="bg-accent/10 p-3 rounded-full mr-4">
+                    <i class="fa fa-pie-chart text-accent text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold">达标组合人数分布</h2>
+            </div>
+            <div class="mb-6 flex flex-wrap gap-2">
+                <button id="barChartBtn" class="px-4 py-2 bg-primary text-white rounded-lg font-medium text-sm transition-colors">
+                    <i class="fa fa-bar-chart mr-1"></i> 柱状图
+                </button>
+                <button id="pieChartBtn" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium text-sm hover:bg-gray-300 transition-colors">
+                    <i class="fa fa-pie-chart mr-1"></i> 饼图
+                </button>
+                <button id="horizontalBarBtn" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium text-sm hover:bg-gray-300 transition-colors">
+                    <i class="fa fa-align-left mr-1"></i> 横向柱状图
+                </button>
+            </div>
+            <div id="chart" class="w-full h-[500px] md:h-[600px] rounded-lg overflow-hidden border border-gray-100"></div>
+        </section>
+
+        <!-- 幂集学生名单 -->
+        <section id="powerSetSection" class="bg-white rounded-2xl p-6 md:p-8 mb-12 shadow-md hidden fade-in delay-200">
+            <div class="flex items-center mb-6">
+                <div class="bg-purple-100 p-3 rounded-full mr-4">
+                    <i class="fa fa-users text-purple-600 text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold">达标组合学生名单</h2>
+            </div>
+            <div id="powerSetContent" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+        </section>
+
+        <!-- 使用指南 -->
+        <section class="bg-white rounded-2xl p-6 md:p-8 shadow-md fade-in delay-300" id="guide">
+            <div class="flex items-center mb-6">
+                <div class="bg-blue-100 p-3 rounded-full mr-4">
+                    <i class="fa fa-book text-blue-600 text-xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold">使用指南</h2>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div>
+                    <h3 class="text-xl font-semibold mb-4 text-primary">操作步骤</h3>
+                    <ol class="space-y-4">
+                        <li class="flex">
+                            <span class="bg-primary text-white rounded-full w-6 h-6 flex items-center justify-center mr-3 flex-shrink-0">1</span>
+                            <p>上传包含"姓名、班级、数学、语文、英语"列的Excel或CSV文件</p>
+                        </li>
+                        <li class="flex">
+                            <span class="bg-primary text-white rounded-full w-6 h-6 flex items-center justify-center mr-3 flex-shrink-0">2</span>
+                            <p>从下拉菜单中选择要分析的班级</p>
+                        </li>
+                        <li class="flex">
+                            <span class="bg-primary text-white rounded-full w-6 h-6 flex items-center justify-center mr-3 flex-shrink-0">3</span>
+                            <p>点击"分析数据"按钮，系统将自动计算并展示结果</p>
+                        </li>
+                    </ol>
+                </div>
+                <div>
+                    <h3 class="text-xl font-semibold mb-4 text-primary">数据说明</h3>
+                    <ul class="space-y-3 text-neutral">
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>系统以60分为达标线，自动判断各科目是否达标</span>
+                        </li>
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>展示单科目、两科目组合及三科全达标人数统计</span>
+                        </li>
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>提供各达标组合的具体学生名单，方便针对性辅导</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-dark text-white py-10 mt-12">
+        <div class="container mx-auto px-4 text-center text-gray-400 text-sm">
+            &copy; 2025 成绩达标分析系统 - 版权所有
+        </div>
+    </footer>
+
+    <script>
+        // 科目列表
+        const SUBJECTS = ['数学', '语文', '英语'];
+        const PASS_SCORE = 60; // 达标分数线
+
+        // 手动实现幂集生成函数
+        function generatePowerset(items) {
+            const powerset = [];
+            const n = items.length;
+            for (let i = 0; i < (1 << n); i++) {
+                const subset = [];
+                for (let j = 0; j < n; j++) {
+                    if (i & (1 << j)) {
+                        subset.push(items[j]);
+                    }
+                }
+                powerset.push(subset);
+            }
+            return powerset;
+        }
+
+        // 全局变量
+        let currentData = null;
+        let currentChartType = 'bar';
+        const fileInput = document.getElementById('fileInput');
+        const classSelect = document.getElementById('classSelect');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const chartDom = document.getElementById('chart');
+        const myChart = echarts.init(chartDom);
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initChart();
+            bindEvents();
+        });
+
+        function initChart() {
+            const option = {
+                title: {
+                    text: '请上传数据文件并选择班级',
+                    left: 'center',
+                    top: 'center',
+                    textStyle: { color: '#9CA3AF', fontSize: 16, fontWeight: 'normal' }
+                },
+                xAxis: { show: false },
+                yAxis: { show: false },
+                series: []
+            };
+            myChart.setOption(option);
+        }
+
+        function bindEvents() {
+            fileInput.addEventListener('change', handleFileUpload);
+
+            const uploadLabel = document.getElementById('uploadLabel');
+            uploadLabel.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                this.classList.add('dragover');
+            });
+            uploadLabel.addEventListener('dragleave', function(e) {
+                e.preventDefault();
+                this.classList.remove('dragover');
+            });
+            uploadLabel.addEventListener('drop', function(e) {
+                e.preventDefault();
+                this.classList.remove('dragover');
+                if (e.dataTransfer.files.length) {
+                    fileInput.files = e.dataTransfer.files;
+                    handleFileUpload();
+                }
+            });
+
+            analyzeBtn.addEventListener('click', analyzeData);
+
+            document.getElementById('barChartBtn').addEventListener('click', () => switchChartType('bar'));
+            document.getElementById('pieChartBtn').addEventListener('click', () => switchChartType('pie'));
+            document.getElementById('horizontalBarBtn').addEventListener('click', () => switchChartType('horizontal'));
+
+            document.getElementById('downloadSample').addEventListener('click', downloadSampleData);
+        }
+
+        // 处理文件上传
+        function handleFileUpload() {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            analyzeBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-1"></i> 上传中...';
+            analyzeBtn.disabled = true;
+
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+
+                    // 获取第一个工作表
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+                    if (jsonData.length === 0) {
+                        showNotification('文件为空或格式不正确', 'error');
+                        return;
+                    }
+
+                    // 检查必要列
+                    const requiredCols = ['姓名', '班级', '数学', '语文', '英语'];
+                    const actualCols = Object.keys(jsonData[0]);
+                    const missingCols = requiredCols.filter(col => !actualCols.includes(col));
+
+                    if (missingCols.length > 0) {
+                        showNotification(`文件缺少必要列：${missingCols.join(', ')}`, 'error');
+                        return;
+                    }
+
+                    // 验证成绩数据是否为数字
+                    const invalidScores = [];
+                    jsonData.forEach((row, index) => {
+                        SUBJECTS.forEach(subject => {
+                            const score = row[subject];
+                            if (isNaN(score) || score === null || score === undefined) {
+                                invalidScores.push(`第${index + 2}行 ${subject} 成绩无效`);
+                            }
+                        });
+                    });
+
+                    if (invalidScores.length > 0) {
+                        showNotification(`发现无效成绩数据：${invalidScores.slice(0, 3).join('; ')}${invalidScores.length > 3 ? '...' : ''}`, 'error');
+                        return;
+                    }
+
+                    // 保存数据
+                    currentData = jsonData;
+
+                    // 提取班级列表并去重
+                    const classes = [...new Set(jsonData.map(row => row['班级']))].filter(cls => cls);
+
+                    if (classes.length === 0) {
+                        showNotification('文件中没有找到有效的班级数据', 'error');
+                        return;
+                    }
+
+                    classSelect.innerHTML = classes.map(cls => `<option value="${cls}">${cls}</option>`).join('');
+                    classSelect.disabled = false;
+                    analyzeBtn.disabled = false;
+                    analyzeBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i> 分析数据';
+
+                    showNotification(`文件上传成功，找到 ${classes.length} 个班级`, 'success');
+
+                } catch (error) {
+                    showNotification('文件解析失败：' + error.message, 'error');
+                    analyzeBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i> 分析数据';
+                    analyzeBtn.disabled = false;
+                }
+            };
+
+            reader.onerror = function() {
+                showNotification('文件读取失败', 'error');
+                analyzeBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i> 分析数据';
+                analyzeBtn.disabled = false;
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // 分析数据
+        function analyzeData() {
+            const selectedClass = classSelect.value;
+            if (!selectedClass) {
+                showNotification('请选择班级', 'error');
+                return;
+            }
+
+            if (!currentData) {
+                showNotification('请先上传文件', 'error');
+                return;
+            }
+
+            analyzeBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-1"></i> 分析中...';
+            analyzeBtn.disabled = true;
+
+            // 使用 setTimeout 避免阻塞UI
+            setTimeout(() => {
+                try {
+                    const result = analyzeClassData(selectedClass);
+
+                    showResult(result.result);
+                    showPowerSet(result.power_data);
+                    showChart(result.visual_data);
+
+                    document.getElementById('resultSection').style.display = 'block';
+                    document.getElementById('chartSection').style.display = 'block';
+                    document.getElementById('powerSetSection').style.display = 'block';
+
+                    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+                    showNotification(`班级 ${selectedClass} 分析完成`, 'success');
+
+                } catch (error) {
+                    showNotification('分析失败：' + error.message, 'error');
+                } finally {
+                    analyzeBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i> 分析数据';
+                    analyzeBtn.disabled = false;
+                }
+            }, 100);
+        }
+
+        // 分析班级数据（核心逻辑）
+        function analyzeClassData(selectedClass) {
+            // 筛选班级数据
+            const classData = currentData.filter(row => row['班级'] === selectedClass);
+
+            if (classData.length === 0) {
+                throw new Error(`班级 ${selectedClass} 无数据`);
+            }
+
+            console.log(`分析班级 ${selectedClass}，共 ${classData.length} 名学生`);
+
+            // 1. 计算单科目达标集合
+            const A = classData.filter(row => Number(row['数学']) >= PASS_SCORE);
+            const B = classData.filter(row => Number(row['语文']) >= PASS_SCORE);
+            const C = classData.filter(row => Number(row['英语']) >= PASS_SCORE);
+
+            console.log('单科目达标人数:', {
+                数学: A.length,
+                语文: B.length,
+                英语: C.length
+            });
+
+            // 2. 计算交集人数
+            const AB = A.filter(a => B.some(b => b['姓名'] === a['姓名']));
+            const AC = A.filter(a => C.some(c => c['姓名'] === a['姓名']));
+            const BC = B.filter(b => C.some(c => c['姓名'] === b['姓名']));
+            const ABC = AB.filter(ab => C.some(c => c['姓名'] === ab['姓名']));
+
+            console.log('交集人数:', {
+                '数学∩语文': AB.length,
+                '数学∩英语': AC.length,
+                '语文∩英语': BC.length,
+                '数学∩语文∩英语': ABC.length
+            });
+
+            // 3. 容斥原理结果
+            const result = {
+                single: {
+                    '数学': A.length,
+                    '语文': B.length,
+                    '英语': C.length
+                },
+                double: {
+                    '数学∩语文': AB.length,
+                    '数学∩英语': AC.length,
+                    '语文∩英语': BC.length
+                },
+                triple: {
+                    '数学∩语文∩英语': ABC.length
+                }
+            };
+
+            // 4. 生成幂集及对应学生名单 - 修复逻辑！
+            const powerSet = generatePowerset(SUBJECTS);
+            const powerData = [];
+
+            for (const subset of powerSet) {
+                let students = [];
+                let name = '';
+
+                if (subset.length === 0) {
+                    // 三科均不达标：所有科目都 < 60
+                    students = classData.filter(student =>
+                        Number(student['数学']) < PASS_SCORE &&
+                        Number(student['语文']) < PASS_SCORE &&
+                        Number(student['英语']) < PASS_SCORE
+                    );
+                    name = '三科均不达标';
+                } else if (subset.length === 1) {
+                    // 单科目达标：该科目 >= 60，其他科目无所谓
+                    const subject = subset[0];
+                    students = classData.filter(student =>
+                        Number(student[subject]) >= PASS_SCORE
+                    );
+                    name = subject;
+                } else if (subset.length === 2) {
+                    // 两科目达标：这两个科目 >= 60，第三个科目无所谓
+                    const [sub1, sub2] = subset;
+                    students = classData.filter(student =>
+                        Number(student[sub1]) >= PASS_SCORE &&
+                        Number(student[sub2]) >= PASS_SCORE
+                    );
+                    name = `${sub1}+${sub2}`;
+                } else if (subset.length === 3) {
+                    // 三科全达标：所有科目都 >= 60
+                    students = classData.filter(student =>
+                        Number(student['数学']) >= PASS_SCORE &&
+                        Number(student['语文']) >= PASS_SCORE &&
+                        Number(student['英语']) >= PASS_SCORE
+                    );
+                    name = '数学+语文+英语';
+                }
+
+                const studentNames = students.map(s => s['姓名']);
+                const count = students.length;
+
+                powerData.push({
+                    name: name,
+                    count: count,
+                    students: studentNames
+                });
+            }
+
+            // 验证总人数
+            const totalFromPowerSet = powerData.reduce((sum, item) => sum + item.count, 0);
+            if (totalFromPowerSet !== classData.length) {
+                console.warn('人数统计不一致:', { powerSetTotal: totalFromPowerSet, classTotal: classData.length });
+            }
+
+            // 5. 整理可视化数据
+            const visualOrder = [
+                '三科均不达标', '数学', '语文', '英语',
+                '数学+语文', '数学+英语', '语文+英语', '数学+语文+英语'
+            ];
+
+            const visualData = {
+                categories: visualOrder,
+                counts: visualOrder.map(name => {
+                    const item = powerData.find(p => p.name === name);
+                    return item ? item.count : 0;
+                })
+            };
+
+            console.log('最终结果:', { result, powerData, visualData });
+
+            return {
+                result: result,
+                power_data: powerData,
+                visual_data: visualData
+            };
+        }
+
+        function showResult(result) {
+            const html = `
+                <div class="bg-blue-50 p-5 rounded-xl">
+                    <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                        <i class="fa fa-check-circle mr-2"></i> 单科目达标人数
+                    </h3>
+                    <ul class="space-y-3">
+                        <li class="flex justify-between items-center">
+                            <span>数学</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.single.数学} 人</span>
+                        </li>
+                        <li class="flex justify-between items-center">
+                            <span>语文</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.single.语文} 人</span>
+                        </li>
+                        <li class="flex justify-between items-center">
+                            <span>英语</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.single.英语} 人</span>
+                        </li>
+                    </ul>
+                </div>
+                <div class="bg-green-50 p-5 rounded-xl">
+                    <h3 class="text-lg font-semibold text-secondary mb-4 flex items-center">
+                        <i class="fa fa-check-square-o mr-2"></i> 两科目同时达标人数
+                    </h3>
+                    <ul class="space-y-3">
+                        <li class="flex justify-between items-center">
+                            <span>数学∩语文</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.double['数学∩语文']} 人</span>
+                        </li>
+                        <li class="flex justify-between items-center">
+                            <span>数学∩英语</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.double['数学∩英语']} 人</span>
+                        </li>
+                        <li class="flex justify-between items-center">
+                            <span>语文∩英语</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.double['语文∩英语']} 人</span>
+                        </li>
+                    </ul>
+                </div>
+                <div class="bg-purple-50 p-5 rounded-xl">
+                    <h3 class="text-lg font-semibold text-purple-600 mb-4 flex items-center">
+                        <i class="fa fa-check-square mr-2"></i> 三科全部达标人数
+                    </h3>
+                    <ul class="space-y-3">
+                        <li class="flex justify-between items-center">
+                            <span>数学∩语文∩英语</span>
+                            <span class="bg-white px-3 py-1 rounded-full shadow-sm font-medium">${result.triple['数学∩语文∩英语']} 人</span>
+                        </li>
+                    </ul>
+                </div>
+            `;
+            document.getElementById('resultContent').innerHTML = html;
+        }
+
+        function showPowerSet(powerData) {
+            let html = '';
+            powerData.forEach((item) => {
+                let bgColor = 'bg-gray-50';
+                if (item.name === '三科均不达标') {
+                    bgColor = 'bg-red-50';
+                } else if (item.name.split('+').length === 1) {
+                    bgColor = 'bg-blue-50';
+                } else if (item.name.split('+').length === 2) {
+                    bgColor = 'bg-green-50';
+                } else if (item.name.split('+').length === 3) {
+                    bgColor = 'bg-purple-50';
+                }
+
+                html += `
+                    <div class="${bgColor} p-5 rounded-xl card-hover">
+                        <h3 class="text-lg font-semibold mb-3">${item.name}
+                            <span class="bg-white text-sm px-2 py-1 rounded-full">共 ${item.count} 人</span>
+                        </h3>
+                        <div class="students-list bg-white p-3 rounded-lg max-h-40 overflow-y-auto text-sm">
+                            ${item.students.length > 0 ? item.students.join('、') : '<span class="text-gray-400">无</span>'}
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('powerSetContent').innerHTML = html;
+        }
+
+        function switchChartType(type) {
+            currentChartType = type;
+            document.getElementById('barChartBtn').className =
+                `px-4 py-2 ${type === 'bar' ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'} rounded-lg font-medium text-sm transition-colors`;
+            document.getElementById('pieChartBtn').className =
+                `px-4 py-2 ${type === 'pie' ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'} rounded-lg font-medium text-sm transition-colors`;
+            document.getElementById('horizontalBarBtn').className =
+                `px-4 py-2 ${type === 'horizontal' ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'} rounded-lg font-medium text-sm transition-colors`;
+
+            if (window.lastVisualData) {
+                showChart(window.lastVisualData);
+            }
+        }
+
+        function showChart(visualData) {
+            window.lastVisualData = visualData;
+            const colors = [
+                '#EF4444', '#3B82F6', '#10B981', '#8B5CF6',
+                '#F59E0B', '#EC4899', '#6366F1', '#14B8A6'
+            ];
+
+            const simplifiedLabels = visualData.categories.map(label => {
+                const mapping = {
+                    '三科均不达标': '均不达标', '数学': '数学', '语文': '语文', '英语': '英语',
+                    '数学+语文': '数+语', '数学+英语': '数+英', '语文+英语': '语+英',
+                    '数学+语文+英语': '全达标'
+                };
+                return mapping[label] || label;
+            });
+
+            let option;
+            switch(currentChartType) {
+                case 'pie':
+                    option = {
+                        title: { text: '达标组合人数分布 - 饼图', left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
+                        tooltip: { trigger: 'item', formatter: '{a} <br/>{b}: {c}人 ({d}%)' },
+                        legend: { orient: 'vertical', left: 'left', top: 'middle', textStyle: { fontSize: 12 } },
+                        series: [{
+                            name: '达标组合', type: 'pie', radius: ['40%', '70%'], center: ['60%', '50%'],
+                            itemStyle: { borderColor: '#fff', borderWidth: 2 },
+                            label: { show: true, formatter: '{b}: {c}人\n({d}%)', fontSize: 12 },
+                            emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
+                            labelLine: { show: true },
+                            data: visualData.categories.map((category, index) => ({
+                                value: visualData.counts[index],
+                                name: simplifiedLabels[index],
+                                itemStyle: { color: colors[index] }
+                            }))
+                        }]
+                    };
+                    break;
+                case 'horizontal':
+                    option = {
+                        title: { text: '达标组合人数分布 - 横向柱状图', left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
+                        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                        grid: { left: '20%', right: '10%', bottom: '10%', top: '15%' },
+                        xAxis: { type: 'value', name: '人数', axisLabel: { fontSize: 12 } },
+                        yAxis: { type: 'category', data: simplifiedLabels, axisLabel: { fontSize: 12, interval: 0 } },
+                        series: [{
+                            name: '人数', type: 'bar',
+                            data: visualData.counts.map((count, index) => ({
+                                value: count, itemStyle: { color: colors[index] }
+                            })),
+                            label: { show: true, position: 'right', fontSize: 12, formatter: '{c}人' }
+                        }]
+                    };
+                    break;
+                default:
+                    option = {
+                        title: { text: '达标组合人数分布 - 柱状图', left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
+                        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                        grid: { left: '5%', right: '5%', bottom: '20%', top: '15%' },
+                        xAxis: {
+                            type: 'category', data: simplifiedLabels,
+                            axisLabel: { interval: 0, fontSize: 12, rotate: 30, margin: 15, width: 80, overflow: 'break' }
+                        },
+                        yAxis: { type: 'value', name: '人数', minInterval: 1, axisLabel: { fontSize: 12 } },
+                        series: [{
+                            name: '人数', type: 'bar', barWidth: '60%',
+                            data: visualData.counts.map((count, index) => ({
+                                value: count, itemStyle: { color: colors[index] }
+                            })),
+                            label: { show: true, position: 'top', fontSize: 12, formatter: '{c}人' },
+                            itemStyle: { borderRadius: [4, 4, 0, 0] }
+                        }]
+                    };
+            }
+            myChart.setOption(option);
+            setTimeout(() => myChart.resize(), 100);
+        }
+
+        function downloadSampleData() {
+            const sampleData = [
+                ['姓名', '班级', '数学', '语文', '英语'],
+                ['张三', '高一(1)班', 85, 92, 78],
+                ['李四', '高一(1)班', 72, 65, 81],
+                ['王五', '高一(1)班', 90, 88, 76],
+                ['赵六', '高一(1)班', 58, 62, 55],
+                ['钱七', '高一(1)班', 95, 58, 82],
+                ['孙八', '高一(1)班', 63, 95, 59],
+                ['周九', '高一(1)班', 78, 64, 95],
+                ['吴十', '高一(1)班', 82, 71, 90],
+                ['郑十一', '高一(1)班', 88, 92, 54],
+                ['王十二', '高一(1)班', 65, 89, 87],
+                ['测试1', '高一(2)班', 85, 75, 80],
+                ['测试2', '高一(2)班', 70, 65, 72],
+                ['测试3', '高一(2)班', 55, 58, 62]
+            ];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(sampleData);
+            XLSX.utils.book_append_sheet(wb, ws, '成绩数据');
+            XLSX.writeFile(wb, '示例成绩数据.xlsx');
+            showNotification('示例数据下载成功', 'success');
+        }
+
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg text-white font-medium transform translate-x-full transition-transform duration-300 ${
+                type === 'success' ? 'bg-green-500' : 'bg-red-500'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center">
+                    <i class="fa ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} mr-2"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+            document.body.appendChild(notification);
+            setTimeout(() => notification.classList.remove('translate-x-full'), 100);
+            setTimeout(() => {
+                notification.classList.add('translate-x-full');
+                setTimeout(() => document.body.removeChild(notification), 300);
+            }, 3000);
+        }
+
+        window.addEventListener('resize', () => myChart.resize());
+        window.addEventListener('scroll', () => {
+            const header = document.querySelector('header');
+            header.classList.toggle('shadow-md', window.scrollY > 50);
+            header.classList.toggle('shadow-sm', window.scrollY <= 50);
+        });
+    </script>
+</body>
+</html>
